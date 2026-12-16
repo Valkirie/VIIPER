@@ -25,7 +25,7 @@ type Mouse struct {
 // New returns a new Mouse device.
 func New(o *device.CreateOptions) (*Mouse, error) {
 	d := &Mouse{
-		gate: device.NewInputGate(),
+		gate:       device.NewInputGate(),
 		descriptor: defaultDescriptor,
 	}
 	if o != nil {
@@ -170,7 +170,7 @@ var defaultDescriptor = usb.Descriptor{
 					BEndpointAddress: 0x81,
 					BMAttributes:     0x03,   // Interrupt
 					WMaxPacketSize:   0x0010, // 16 bytes (9 needed)
-					BInterval:        0x05,   // 5 ms
+					BInterval:        0x02,
 				},
 			},
 		},

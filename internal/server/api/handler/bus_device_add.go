@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -54,12 +56,20 @@ func BusDeviceAdd(s *usbs.Server, apiSrv *api.Server) api.HandlerFunc {
 			DeviceSpecific: deviceCreateReq.DeviceSpecific,
 		}
 
-		dev, err := reg.CreateDevice(&opts)
+		devCreateCtx, cancelDev := context.WithCancel(context.Background())
+		devCreateCtx = context.WithValue(devCreateCtx, device.ConnKey, device.GetConn(req.Ctx))
+		dev, err := reg.CreateDevice(devCreateCtx, &opts)
 		if err != nil {
+			cancelDev()
+			var apiErr apitypes.ApiError
+			if errors.As(err, &apiErr) {
+				return apiErr
+			}
 			return apierror.ErrBadRequest(fmt.Sprintf("failed to create device: %v", err))
 		}
-		devCtx, err := b.Add(dev)
+		devCtx, err := b.Add(dev, cancelDev)
 		if err != nil {
+			cancelDev()
 			return apierror.ErrInternal(fmt.Sprintf("failed to add device to bus: %v", err))
 		}
 

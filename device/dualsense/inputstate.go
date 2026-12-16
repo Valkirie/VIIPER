@@ -2,10 +2,13 @@ package dualsense
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"io"
+	"log/slog"
+	"time"
 )
 
-// viiper:wire dualsense c2s stickLX:i8 stickLY:i8 stickRX:i8 stickRY:i8 buttons:u32 dpad:u8 triggerL2:u8 triggerR2:u8 touchX:u16 touchY:u16 touchActive:bool reserved0:u8 reserved1:u8 reserved2:u8 reserved3:u8 reserved4:u8 gyroX:i16 gyroY:i16 gyroZ:i16 accelX:i16 accelY:i16 accelZ:i16
+// viiper:wire dualsense c2s stickLX:i8 stickLY:i8 stickRX:i8 stickRY:i8 buttons:u32 dpad:u8 triggerL2:u8 triggerR2:u8 touch1X:u16 touch1Y:u16 touch1Active:bool touch2X:u16 touch2Y:u16 touch2Active:bool gyroX:i16 gyroY:i16 gyroZ:i16 accelX:i16 accelY:i16 accelZ:i16
 type InputState struct {
 	LX, LY  int8
 	RX, RY  int8
@@ -13,15 +16,17 @@ type InputState struct {
 	DPad    uint8
 	L2, R2  uint8
 
-	TouchX, TouchY uint16
-	TouchActive    bool
+	Touch1X, Touch1Y uint16
+	Touch1Active     bool
+	Touch2X, Touch2Y uint16
+	Touch2Active     bool
 
 	GyroX, GyroY, GyroZ    int16
 	AccelX, AccelY, AccelZ int16
 }
 
 func (s *InputState) MarshalBinary() ([]byte, error) {
-	b := make([]byte, 33)
+	b := make([]byte, InputStateSize)
 	b[0] = uint8(s.LX)
 	b[1] = uint8(s.LY)
 	b[2] = uint8(s.RX)
@@ -30,10 +35,15 @@ func (s *InputState) MarshalBinary() ([]byte, error) {
 	b[8] = s.DPad
 	b[9] = s.L2
 	b[10] = s.R2
-	binary.LittleEndian.PutUint16(b[11:13], s.TouchX)
-	binary.LittleEndian.PutUint16(b[13:15], s.TouchY)
-	if s.TouchActive {
+	binary.LittleEndian.PutUint16(b[11:13], s.Touch1X)
+	binary.LittleEndian.PutUint16(b[13:15], s.Touch1Y)
+	if s.Touch1Active {
 		b[15] = 1
+	}
+	binary.LittleEndian.PutUint16(b[16:18], s.Touch2X)
+	binary.LittleEndian.PutUint16(b[18:20], s.Touch2Y)
+	if s.Touch2Active {
+		b[20] = 1
 	}
 	binary.LittleEndian.PutUint16(b[21:23], uint16(s.GyroX))
 	binary.LittleEndian.PutUint16(b[23:25], uint16(s.GyroY))
@@ -45,7 +55,7 @@ func (s *InputState) MarshalBinary() ([]byte, error) {
 }
 
 func (s *InputState) UnmarshalBinary(data []byte) error {
-	if len(data) < 33 {
+	if len(data) < InputStateSize {
 		return io.ErrUnexpectedEOF
 	}
 	s.LX = int8(data[0])
@@ -56,9 +66,12 @@ func (s *InputState) UnmarshalBinary(data []byte) error {
 	s.DPad = data[8]
 	s.L2 = data[9]
 	s.R2 = data[10]
-	s.TouchX = binary.LittleEndian.Uint16(data[11:13])
-	s.TouchY = binary.LittleEndian.Uint16(data[13:15])
-	s.TouchActive = data[15] != 0
+	s.Touch1X = binary.LittleEndian.Uint16(data[11:13])
+	s.Touch1Y = binary.LittleEndian.Uint16(data[13:15])
+	s.Touch1Active = data[15] != 0
+	s.Touch2X = binary.LittleEndian.Uint16(data[16:18])
+	s.Touch2Y = binary.LittleEndian.Uint16(data[18:20])
+	s.Touch2Active = data[20] != 0
 	s.GyroX = int16(binary.LittleEndian.Uint16(data[21:23]))
 	s.GyroY = int16(binary.LittleEndian.Uint16(data[23:25]))
 	s.GyroZ = int16(binary.LittleEndian.Uint16(data[25:27]))
@@ -68,27 +81,179 @@ func (s *InputState) UnmarshalBinary(data []byte) error {
 	return nil
 }
 
-// viiper:wire dualsense s2c rumbleSmall:u8 rumbleLarge:u8 ledRed:u8 ledGreen:u8 ledBlue:u8
+// viiper:wire dualsense s2c updateFlags1:u8 updateFlags2:u8 updateFlags3:u8 rumbleSmall:u8 rumbleLarge:u8 ledRed:u8 ledGreen:u8 ledBlue:u8 playerLeds:u8 triggerR2Mode:u8 triggerR2Params:u8*10 triggerL2Mode:u8 triggerL2Params:u8*10
 type OutputState struct {
-	RumbleSmall uint8
-	RumbleLarge uint8
-	LedRed      uint8
-	LedGreen    uint8
-	LedBlue     uint8
+	UpdateFlags1    uint8
+	UpdateFlags2    uint8
+	UpdateFlags3    uint8
+	RumbleSmall     uint8
+	RumbleLarge     uint8
+	LedRed          uint8
+	LedGreen        uint8
+	LedBlue         uint8
+	PlayerLeds      uint8
+	TriggerR2Mode   uint8
+	TriggerR2Params [TriggerParamsSize]uint8
+	TriggerL2Mode   uint8
+	TriggerL2Params [TriggerParamsSize]uint8
+}
+
+func (f *OutputState) TriggerR2() TriggerEffect {
+	return NewTriggerEffect(f.TriggerR2Mode, f.TriggerR2Params)
+}
+
+func (f *OutputState) TriggerL2() TriggerEffect {
+	return NewTriggerEffect(f.TriggerL2Mode, f.TriggerL2Params)
+}
+
+func (f *OutputState) OutputReport() [OutputReportSize]byte {
+	var report [OutputReportSize]byte
+	report[0] = ReportIDOutput
+	report[OutputReportOffsetUpdateFlags1] = f.UpdateFlags1
+	report[OutputReportOffsetUpdateFlags2] = f.UpdateFlags2
+	report[OutputReportOffsetUpdateFlags3] = f.UpdateFlags3
+	report[OutputReportOffsetRumbleSmall] = f.RumbleSmall
+	report[OutputReportOffsetRumbleLarge] = f.RumbleLarge
+	report[OutputReportOffsetLedRed] = f.LedRed
+	report[OutputReportOffsetLedGreen] = f.LedGreen
+	report[OutputReportOffsetLedBlue] = f.LedBlue
+	report[OutputReportOffsetPlayerLeds] = f.PlayerLeds
+	report[OutputReportOffsetTriggerR2Mode] = f.TriggerR2Mode
+	copy(report[OutputReportOffsetTriggerR2Params:], f.TriggerR2Params[:])
+	report[OutputReportOffsetTriggerL2Mode] = f.TriggerL2Mode
+	copy(report[OutputReportOffsetTriggerL2Params:], f.TriggerL2Params[:])
+	return report
 }
 
 func (f *OutputState) MarshalBinary() ([]byte, error) {
-	return []byte{f.RumbleSmall, f.RumbleLarge, f.LedRed, f.LedGreen, f.LedBlue}, nil
+	b := make([]byte, 0, OutputStateSize)
+	b = append(b,
+		f.UpdateFlags1,
+		f.UpdateFlags2,
+		f.UpdateFlags3,
+		f.RumbleSmall,
+		f.RumbleLarge,
+		f.LedRed,
+		f.LedGreen,
+		f.LedBlue,
+		f.PlayerLeds,
+		f.TriggerR2Mode,
+	)
+	b = append(b, f.TriggerR2Params[:]...)
+	b = append(b, f.TriggerL2Mode)
+	b = append(b, f.TriggerL2Params[:]...)
+	return b, nil
 }
 
 func (f *OutputState) UnmarshalBinary(data []byte) error {
-	if len(data) < 5 {
+	if len(data) < OutputStateSize {
 		return io.ErrUnexpectedEOF
 	}
-	f.RumbleSmall = data[0]
-	f.RumbleLarge = data[1]
-	f.LedRed = data[2]
-	f.LedGreen = data[3]
-	f.LedBlue = data[4]
+	f.UpdateFlags1 = data[0]
+	f.UpdateFlags2 = data[1]
+	f.UpdateFlags3 = data[2]
+	f.RumbleSmall = data[3]
+	f.RumbleLarge = data[4]
+	f.LedRed = data[5]
+	f.LedGreen = data[6]
+	f.LedBlue = data[7]
+	f.PlayerLeds = data[8]
+	triggers := data[9:OutputStateSize]
+	f.TriggerR2Mode = triggers[0]
+	copy(f.TriggerR2Params[:], triggers[1:1+TriggerParamsSize])
+	f.TriggerL2Mode = triggers[1+TriggerParamsSize]
+	copy(f.TriggerL2Params[:], triggers[2+TriggerParamsSize:])
 	return nil
+}
+
+// ParseOutputReport extracts a DualSense OutputState from a raw USB output report (Report ID 0x02).
+func ParseOutputReport(out []byte) OutputState {
+	var state OutputState
+	if len(out) <= OutputReportOffsetLedBlue {
+		return state
+	}
+	state.UpdateFlags1 = out[OutputReportOffsetUpdateFlags1]
+	state.UpdateFlags2 = out[OutputReportOffsetUpdateFlags2]
+	state.UpdateFlags3 = out[OutputReportOffsetUpdateFlags3]
+	state.RumbleSmall = out[OutputReportOffsetRumbleSmall]
+	state.RumbleLarge = out[OutputReportOffsetRumbleLarge]
+	state.LedRed = out[OutputReportOffsetLedRed]
+	state.LedGreen = out[OutputReportOffsetLedGreen]
+	state.LedBlue = out[OutputReportOffsetLedBlue]
+	state.PlayerLeds = out[OutputReportOffsetPlayerLeds]
+	state.TriggerR2Mode = out[OutputReportOffsetTriggerR2Mode]
+	copy(state.TriggerR2Params[:], out[OutputReportOffsetTriggerR2Params:OutputReportOffsetTriggerR2Params+TriggerParamsSize])
+	state.TriggerL2Mode = out[OutputReportOffsetTriggerL2Mode]
+	copy(state.TriggerL2Params[:], out[OutputReportOffsetTriggerL2Params:OutputReportOffsetTriggerL2Params+TriggerParamsSize])
+	return state
+}
+
+// MetaState holds optional DualSense hardware metadata and connection flags.
+type MetaState struct {
+	SerialNumber string    `json:"serial_number"`
+	MACAddress   string    `json:"mac_address"` // "XX:XX:XX:XX:XX:XX"
+	Board        string    `json:"board"`
+	BuildTime    time.Time `json:"build_time"`
+
+	BatteryStatus      uint8   `json:"battery_status"`
+	TemperatureCelsius float64 `json:"temperature_celsius"`
+	BatteryVoltage     float64 `json:"battery_voltage"`
+
+	ShellColor string `json:"shell_color"`
+
+	HeadphonesConnected bool `json:"headphones_connected"`
+	MicrophoneConnected bool `json:"microphone_connected"`
+}
+
+func (m *MetaState) ToMap() map[string]any {
+	bytes, err := json.Marshal(m)
+	if err != nil {
+		slog.Error("marshal meta state for map", "error", err)
+		return map[string]any{}
+	}
+	var res map[string]any
+	if err := json.Unmarshal(bytes, &res); err != nil {
+		slog.Error("unmarshal meta state for map", "error", err)
+		return map[string]any{}
+	}
+	return res
+}
+
+func (m *MetaState) UpdateFromMap(data map[string]any) {
+	bytes, err := json.Marshal(data)
+	if err != nil {
+		slog.Error("marshal meta state for update", "error", err)
+		return
+	}
+	var newMeta MetaState
+	if err := json.Unmarshal(bytes, &newMeta); err != nil {
+		slog.Error("unmarshal meta state for update", "error", err)
+		return
+	}
+	if newMeta.SerialNumber != "" {
+		m.SerialNumber = newMeta.SerialNumber
+	}
+	if newMeta.MACAddress != "" {
+		m.MACAddress = newMeta.MACAddress
+	}
+	if newMeta.Board != "" {
+		m.Board = newMeta.Board
+	}
+	if !newMeta.BuildTime.IsZero() {
+		m.BuildTime = newMeta.BuildTime
+	}
+	if newMeta.BatteryStatus != 0 {
+		m.BatteryStatus = newMeta.BatteryStatus
+	}
+	if newMeta.TemperatureCelsius != 0 {
+		m.TemperatureCelsius = newMeta.TemperatureCelsius
+	}
+	if newMeta.BatteryVoltage != 0 {
+		m.BatteryVoltage = newMeta.BatteryVoltage
+	}
+	if newMeta.ShellColor != "" {
+		m.ShellColor = newMeta.ShellColor
+	}
+	m.HeadphonesConnected = newMeta.HeadphonesConnected
+	m.MicrophoneConnected = newMeta.MicrophoneConnected
 }

@@ -26,6 +26,8 @@ const (
 	InterfaceDescLen = 9
 	EndpointDescLen  = 7
 	HIDDescLen       = 9
+
+	AudioEndpointDescLen = 9
 )
 
 type Data []uint8
@@ -241,22 +243,41 @@ func (i InterfaceDescriptor) Write(b *bytes.Buffer) {
 
 }
 
-// EndpointDescriptor (7 bytes) for each endpoint.
+// EndpointDescriptor (7 bytes, or 9 bytes for USB Audio 1.0 endpoints) for each endpoint.
 type EndpointDescriptor struct {
 	BEndpointAddress uint8
 	BMAttributes     uint8
 	WMaxPacketSize   uint16 // LE
 	BInterval        uint8
+
+	Audio *AudioEndpointDescriptor
+
+	// ClassDescriptors are optional endpoint-level class-specific descriptors
+	// emitted immediately after this endpoint descriptor.
+	ClassDescriptors []ClassSpecificDescriptor
+}
+
+// AudioEndpointDescriptor holds the extra 2 bytes of a USB Audio Class 1.0 endpoint descriptor.
+type AudioEndpointDescriptor struct {
+	BRefresh      uint8
+	BSynchAddress uint8
 }
 
 func (e EndpointDescriptor) Write(b *bytes.Buffer) {
-	b.WriteByte(EndpointDescLen)
+	if e.Audio != nil {
+		b.WriteByte(AudioEndpointDescLen)
+	} else {
+		b.WriteByte(EndpointDescLen)
+	}
 	b.WriteByte(EndpointDescType)
 	b.WriteByte(e.BEndpointAddress)
 	b.WriteByte(e.BMAttributes)
 	_ = binary.Write(b, binary.LittleEndian, e.WMaxPacketSize)
 	b.WriteByte(e.BInterval)
-
+	if e.Audio != nil {
+		b.WriteByte(e.Audio.BRefresh)
+		b.WriteByte(e.Audio.BSynchAddress)
+	}
 }
 
 // HIDSubDescriptor is one subordinate descriptor entry in the HID class descriptor.

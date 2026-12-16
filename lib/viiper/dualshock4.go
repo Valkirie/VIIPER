@@ -88,8 +88,8 @@ import (
 // @param idVendor Optional USB vendor ID (0 = default).
 // @param idProduct Optional USB product ID (0 = default).
 //
-//export CreateDS4Device
-func CreateDS4Device(
+//export CreateDS4
+func CreateDS4(
 	serverHandle C.USBServerHandle,
 	outDeviceHandle *C.DS4DeviceHandle,
 	busID uint32,

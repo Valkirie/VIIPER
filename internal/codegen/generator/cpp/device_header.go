@@ -148,6 +148,8 @@ struct Input {
 {{- $bt := .Type}}
 {{- if eq $bt "u8"}}
         buf.push_back({{camelcase .Name}});
+{{- else if eq $bt "bool"}}
+        buf.push_back(static_cast<std::uint8_t>({{camelcase .Name}} ? 1 : 0));
 {{- else if eq $bt "i8"}}
         buf.push_back(static_cast<std::uint8_t>({{camelcase .Name}}));
 {{- else if or (eq $bt "u16") (eq $bt "i16")}}
@@ -183,6 +185,9 @@ struct Output {
 {{- if eq .Type "u8"}}
         if (offset >= len) return Error("buffer too short");
         result.{{camelcase .Name}} = data[offset++];
+{{- else if eq .Type "bool"}}
+        if (offset >= len) return Error("buffer too short");
+        result.{{camelcase .Name}} = data[offset++] != 0;
 {{- else if eq .Type "i8"}}
         if (offset >= len) return Error("buffer too short");
         result.{{camelcase .Name}} = static_cast<std::int8_t>(data[offset++]);

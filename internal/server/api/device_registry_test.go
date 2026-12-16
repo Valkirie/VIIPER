@@ -93,7 +93,7 @@ func TestDeviceRegistry(t *testing.T) {
 			if tt.shouldFind {
 				assert.NotNil(t, retrieved, "expected to find registered device")
 				if retrieved != nil {
-					dev, err := retrieved.CreateDevice(nil)
+					dev, err := retrieved.CreateDevice(t.Context(), nil)
 					assert.NoError(t, err)
 					mockDev, ok := dev.(*mockDevice)
 					assert.True(t, ok, "expected mockDevice type")

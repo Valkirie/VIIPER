@@ -3,17 +3,30 @@ package device
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"github.com/Alia5/VIIPER/usbip"
 )
 
-type contextKey int
+type contextKey string
 
 const (
-	ExportMetaKey contextKey = iota
-	ConnTimerKey
+	ExportMetaKey contextKey = "exportMeta"
+	ConnTimerKey  contextKey = "connTimer"
+	ConnKey       contextKey = "conn"
 )
+
+// GetConn extracts the API connection from a context, if present.
+func GetConn(ctx context.Context) net.Conn {
+	if ctx == nil {
+		return nil
+	}
+	if conn, ok := ctx.Value(ConnKey).(net.Conn); ok {
+		return conn
+	}
+	return nil
+}
 
 // GetDeviceMeta extracts the device metadata from a device context.
 // Returns nil if the context doesn't contain device metadata.

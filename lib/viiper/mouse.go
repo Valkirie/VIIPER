@@ -44,8 +44,8 @@ import (
 // @param idVendor Optional USB vendor ID (0 = default).
 // @param idProduct Optional USB product ID (0 = default).
 //
-//export CreateMouseDevice
-func CreateMouseDevice(
+//export CreateMouse
+func CreateMouse(
 	serverHandle C.USBServerHandle,
 	outDeviceHandle *C.MouseDeviceHandle,
 	busID uint32,

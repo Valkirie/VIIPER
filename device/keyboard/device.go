@@ -14,7 +14,7 @@ import (
 
 // Keyboard implements the Device interface for a full HID keyboard with LED support.
 type Keyboard struct {
-	gate       *device.InputGate
+	gate        *device.InputGate
 	tick        uint64
 	inputState  *InputState
 	stateMu     sync.Mutex
@@ -26,7 +26,7 @@ type Keyboard struct {
 // New returns a new Keyboard device.
 func New(o *device.CreateOptions) (*Keyboard, error) {
 	d := &Keyboard{
-		gate: device.NewInputGate(),
+		gate:       device.NewInputGate(),
 		descriptor: defaultDescriptor,
 	}
 	if o != nil {
@@ -201,13 +201,13 @@ var defaultDescriptor = usb.Descriptor{
 					BEndpointAddress: 0x81,
 					BMAttributes:     0x03, // Interrupt
 					WMaxPacketSize:   0x0040,
-					BInterval:        0x05, // 5 ms
+					BInterval:        0x02,
 				},
 				{
 					BEndpointAddress: 0x01,
 					BMAttributes:     0x03, // Interrupt
 					WMaxPacketSize:   0x0008,
-					BInterval:        0x05, // 5 ms
+					BInterval:        0x02,
 				},
 			},
 		},

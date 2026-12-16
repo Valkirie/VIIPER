@@ -8,7 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime/debug"
+
+	"github.com/Alia5/VIIPER/internal/codegen/common"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows/registry"
@@ -60,11 +61,8 @@ func Run(shutdown func()) {
 }
 
 func readVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		v := info.Main.Version
-		if v != "" && v != "(devel)" {
-			return v
-		}
+	if common.Version != "" {
+		return common.Version
 	}
 	return "dev"
 }

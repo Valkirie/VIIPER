@@ -1,6 +1,7 @@
 package xboxelite2
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,7 +19,9 @@ func init() {
 
 type handler struct{}
 
-func (h *handler) CreateDevice(o *device.CreateOptions) (usb.Device, error) { return New(o) }
+func (h *handler) CreateDevice(_ context.Context, o *device.CreateOptions) (usb.Device, error) {
+	return New(o)
+}
 
 func (h *handler) StreamHandler() api.StreamHandlerFunc {
 	return func(conn net.Conn, devPtr *usb.Device, logger *slog.Logger) error {

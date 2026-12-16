@@ -1,6 +1,7 @@
 package ns2pro
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,7 +18,7 @@ func init() {
 
 type handler struct{}
 
-func (h *handler) CreateDevice(o *device.CreateOptions) (usb.Device, error) {
+func (h *handler) CreateDevice(_ context.Context, o *device.CreateOptions) (usb.Device, error) {
 	return New(o)
 }
 

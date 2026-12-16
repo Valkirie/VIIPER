@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Alia5/VIIPER/device"
@@ -15,7 +16,7 @@ type mockRegistration struct {
 	createFunc func(o *device.CreateOptions) (usb.Device, error)
 }
 
-func (m *mockRegistration) CreateDevice(o *device.CreateOptions) (usb.Device, error) {
+func (m *mockRegistration) CreateDevice(_ context.Context, o *device.CreateOptions) (usb.Device, error) {
 	return m.createFunc(o)
 }
 

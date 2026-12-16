@@ -65,10 +65,6 @@ type importedDeviceLocation[Hash any] struct {
 	deviceLocation
 }
 
-type tail_978 struct { // nolint
-	Serial [niMaxSerial]byte
-}
-
 type tail_980 struct { // nolint
 	Serial    [niMaxSerial]byte
 	WskEvents bool
@@ -80,14 +76,7 @@ type connectHardware[Hash, Tail any] struct {
 	Tail Tail
 }
 
-type attachIOCTL_977 = connectHardware[struct{}, struct{}] // nolint
-type attachIOCTL_978 = connectHardware[struct{}, tail_978] // nolint
-type attachIOCTL_980 = connectHardware[struct{}, tail_980] // nolint
-type attachIOCTL_981 = connectHardware[uint32, tail_980]   // nolint
-
-type attachIOCTL interface {
-	connectHardware(vhci windows.Handle, loc deviceLocation) (portOutput int32, bytesReturned uint32, err error)
-}
+type attachIOCTL_981 = connectHardware[uint32, tail_980] // nolint
 
 func (r *connectHardware[Hash, Tail]) connectHardware(vhci windows.Handle, loc deviceLocation) (int32, uint32, error) {
 	size := unsafe.Sizeof(*r)

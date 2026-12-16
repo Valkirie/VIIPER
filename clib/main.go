@@ -40,7 +40,7 @@ import (
 
 	"github.com/Alia5/VIIPER/device"
 	"github.com/Alia5/VIIPER/device/dualsense"
-	"github.com/Alia5/VIIPER/device/dualsenseedge"
+	dualsensefull "github.com/Alia5/VIIPER/device/dualsense/full"
 	"github.com/Alia5/VIIPER/device/dualshock4"
 	"github.com/Alia5/VIIPER/device/ns2pro"
 	"github.com/Alia5/VIIPER/device/steamcontroller"
@@ -144,9 +144,13 @@ var deviceTypeAliases = map[string]deviceAlias{
 	"joycon-left":  {registryName: "switchpro", profile: "joycon-left"},
 	"joycon-right": {registryName: "switchpro", profile: "joycon-right"},
 
-	// Sony DualSense (regular, not Edge).
-	"dualsense": {registryName: "dualsense"},
-	"ds5":       {registryName: "dualsense"},
+	// Sony DualSense (regular, not Edge) and full audio/haptics variants.
+	"dualsense":          {registryName: "dualsense"},
+	"ds5":                {registryName: "dualsense"},
+	"dualsense_full":     {registryName: "dualsense_full"},
+	"ds5_full":           {registryName: "dualsense_full"},
+	"dualsenseedge_full": {registryName: "dualsenseedge_full"},
+	"ds5edge_full":       {registryName: "dualsenseedge_full"},
 }
 
 // deprecationOnce ensures each deprecation warning fires at most once per
@@ -457,18 +461,22 @@ func viiper_device_add(busID C.uint32_t, typeName *C.char, outDeviceID *C.uint32
 		return setError(fmt.Errorf("unknown device type: %s", tn))
 	}
 
-	dev, err := reg.CreateDevice(&opts)
+	devCtx, cancelDev := context.WithCancel(context.Background())
+	dev, err := reg.CreateDevice(devCtx, &opts)
 	if err != nil {
+		cancelDev()
 		return setError(fmt.Errorf("create device: %w", err))
 	}
 
 	bus := server.GetBus(bid)
 	if bus == nil {
+		cancelDev()
 		return setError(fmt.Errorf("bus %d not found", bid))
 	}
 
-	_, err = bus.Add(dev)
+	_, err = bus.Add(dev, cancelDev)
 	if err != nil {
+		cancelDev()
 		return setError(fmt.Errorf("add device to bus: %w", err))
 	}
 
@@ -529,18 +537,22 @@ func viiper_device_add_ex(busID C.uint32_t, typeName *C.char, vid C.uint16_t, pi
 		return setError(fmt.Errorf("unknown device type: %s", tn))
 	}
 
-	dev, err := reg.CreateDevice(&opts)
+	devCtx, cancelDev := context.WithCancel(context.Background())
+	dev, err := reg.CreateDevice(devCtx, &opts)
 	if err != nil {
+		cancelDev()
 		return setError(fmt.Errorf("create device: %w", err))
 	}
 
 	bus := server.GetBus(bid)
 	if bus == nil {
+		cancelDev()
 		return setError(fmt.Errorf("bus %d not found", bid))
 	}
 
-	_, err = bus.Add(dev)
+	_, err = bus.Add(dev, cancelDev)
 	if err != nil {
+		cancelDev()
 		return setError(fmt.Errorf("add device to bus: %w", err))
 	}
 
@@ -704,18 +716,7 @@ func applyInput(info *deviceInfo, buf []byte) error {
 		}
 		ds4.UpdateInputState(&state)
 
-	case "dualsenseedge":
-		dse, ok := info.dev.(*dualsenseedge.DualSenseEdge)
-		if !ok {
-			return fmt.Errorf("device type mismatch")
-		}
-		var state dualsenseedge.InputState
-		if err := state.UnmarshalBinary(buf); err != nil {
-			return err
-		}
-		dse.UpdateInputState(&state)
-
-	case "dualsense":
+	case "dualsense", "dualsenseedge":
 		ds, ok := info.dev.(*dualsense.DualSense)
 		if !ok {
 			return fmt.Errorf("device type mismatch")
@@ -725,6 +726,17 @@ func applyInput(info *deviceInfo, buf []byte) error {
 			return err
 		}
 		ds.UpdateInputState(&state)
+
+	case "dualsense_full", "dualsenseedge_full":
+		dsf, ok := info.dev.(*dualsensefull.Device)
+		if !ok {
+			return fmt.Errorf("device type mismatch")
+		}
+		var state dualsense.InputState
+		if err := state.UnmarshalBinary(buf); err != nil {
+			return err
+		}
+		dsf.UpdateInputState(&state)
 
 	case "steamdeck":
 		sd, ok := info.dev.(*steamdeck.SteamDeck)
@@ -870,12 +882,12 @@ func viiper_device_set_feedback_callback(busID C.uint32_t, deviceID C.uint32_t, 
 			invokeFeedbackCallback(bid, did, data)
 		})
 
-	case "dualsenseedge":
-		dse, ok := info.dev.(*dualsenseedge.DualSenseEdge)
+	case "dualsense", "dualsenseedge":
+		ds, ok := info.dev.(*dualsense.DualSense)
 		if !ok {
 			return setError(fmt.Errorf("device type mismatch"))
 		}
-		dse.SetOutputCallback(func(output dualsenseedge.OutputState) {
+		ds.SetOutputCallback(func(output dualsense.OutputState) {
 			data, err := output.MarshalBinary()
 			if err != nil {
 				return
@@ -883,12 +895,12 @@ func viiper_device_set_feedback_callback(busID C.uint32_t, deviceID C.uint32_t, 
 			invokeFeedbackCallback(bid, did, data)
 		})
 
-	case "dualsense":
-		ds, ok := info.dev.(*dualsense.DualSense)
+	case "dualsense_full", "dualsenseedge_full":
+		dsf, ok := info.dev.(*dualsensefull.Device)
 		if !ok {
 			return setError(fmt.Errorf("device type mismatch"))
 		}
-		ds.SetOutputCallback(func(output dualsense.OutputState) {
+		dsf.SetOutputCallback(func(output dualsensefull.OutputState) {
 			data, err := output.MarshalBinary()
 			if err != nil {
 				return

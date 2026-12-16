@@ -1,23 +1,38 @@
 package dualsense
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 
+	"github.com/Alia5/VIIPER/apiclient"
 	"github.com/Alia5/VIIPER/device"
 	"github.com/Alia5/VIIPER/internal/server/api"
 	"github.com/Alia5/VIIPER/usb"
 )
 
+var (
+	TypeName     = apiclient.DeviceType[MetaState]{Name: "dualsense"}
+	TypeNameEdge = apiclient.DeviceType[MetaState]{Name: "dualsenseedge"}
+)
+
 func init() {
-	api.RegisterDevice("dualsense", &handler{})
+	api.RegisterDevice(TypeName.Name, &handler{edge: false})
+	api.RegisterDevice(TypeNameEdge.Name, &handler{edge: true})
 }
 
-type handler struct{}
+type handler struct {
+	edge bool
+}
 
-func (h *handler) CreateDevice(o *device.CreateOptions) (usb.Device, error) { return New(o) }
+func (h *handler) CreateDevice(_ context.Context, o *device.CreateOptions) (usb.Device, error) {
+	if h.edge {
+		return NewEdge(o)
+	}
+	return New(o)
+}
 
 func (h *handler) StreamHandler() api.StreamHandlerFunc {
 	return func(conn net.Conn, devPtr *usb.Device, logger *slog.Logger) error {
